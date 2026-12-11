@@ -24,7 +24,8 @@ if (process.platform !== "win32") {
 const requireUpdateMetadata = process.argv.includes("--require-update-metadata");
 const requireSignature = process.argv.includes("--require-signature");
 const appPathArgument = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
-const appPath = resolve(appPathArgument ?? "dist/win-unpacked");
+const isArm64 = process.arch === "arm64";
+const appPath = resolve(appPathArgument ?? (isArm64 ? "dist/win-arm64-unpacked" : "dist/win-unpacked"));
 const executablePath = resolve(appPath, "OpenBot.exe");
 const resourcesPath = resolve(appPath, "resources");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
@@ -45,14 +46,11 @@ await Promise.all([
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/package.json")),
   access(resolve(resourcesPath, "app.asar.unpacked/node_modules/effect/dist/index.js")),
   ...["conpty.node", "conpty_console_list.node"].map((name) =>
-    access(resolve(resourcesPath, "app.asar.unpacked/node_modules/@lydell/node-pty-win32-x64", name)),
+    access(resolve(resourcesPath,  `app.asar.unpacked/node_modules/@lydell/node-pty-win32-${process.arch}`, name)),
   ),
-  access(
-    resolve(
-      resourcesPath,
-      "app.asar.unpacked/node_modules/@indutny/simple-windows-notifications/prebuilds/win32-x64/@indutny+simple-windows-notifications.node",
-    ),
-  ),
+  ...(!isArm64 ? [
+    access(resolve(resourcesPath, "app.asar.unpacked/node_modules/@indutny/simple-windows-notifications/prebuilds/win32-x64/@indutny+simple-windows-notifications.node")),
+  ] : []),
   access(resolve(resourcesPath, "app.asar")),
   access(resolve(resourcesPath, "licenses/Electron-LICENSE")),
   access(resolve(resourcesPath, "licenses/LICENSES.chromium.html")),
@@ -133,8 +131,8 @@ if (executable.toString("ascii", peOffset, peOffset + 4) !== "PE\0\0") {
   throw new Error("The executable has no PE header.");
 }
 const machine = executable.readUInt16LE(peOffset + 4);
-if (machine !== 0x8664) {
-  throw new Error(`Expected a Windows x64 executable, but its machine type is 0x${machine.toString(16)}.`);
+if (machine !== (isArm64 ? 0xaa64 : 0x8664)) {
+  throw new Error(`Expected a Windows ${process.arch} executable, but its machine type is 0x${machine.toString(16)}.`);
 }
 
 const versionInfo = JSON.parse(
@@ -204,7 +202,7 @@ await verifyLaunch(executablePath);
 
 logger.info(`Verified ${appPath}`);
 logger.info(
-  `OpenBot ${packageJson.version} · Windows x64 · metadata · GPL remote runtime · ASAR integrity · hardened fuses · launch`,
+  `OpenBot ${packageJson.version} · Windows ${process.arch} · metadata · GPL remote runtime · ASAR integrity · hardened fuses · launch`,
 );
 
 function expectEqual(actual: unknown, expected: unknown, label: string): void {

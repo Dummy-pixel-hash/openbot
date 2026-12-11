@@ -38,6 +38,11 @@ const RUNTIME_PACKAGES: Readonly<Record<string, RuntimePackage>> = {
     integrity: "sha512-ZFSsikOf0xrnvEl8Xj5Z8IpG0hqWGFDy3HwLFagwV1apftVgh/SVXbwQ+pIf0xFRBrAr+SaR3asvoCEc6DxOSg==",
     files: [VOICE_RUNTIME_ADDON, "libsherpa-onnx-c-api.dylib", "libonnxruntime.dylib"],
   },
+  "win32-arm64": {
+    name: "sherpa-onnx-win-arm64",
+    integrity: "sha512-oRBCmaF705o+LD9gMexG2yUcQRT619xD+HGKpuTTYyxM3BB/4GtNkt5rXrKT9Z9ZzFt8guKeAw29Xob3K6LMlg==",
+    files: [VOICE_RUNTIME_ADDON, "sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll"],
+  },
   "win32-x64": {
     name: "sherpa-onnx-win-x64",
     integrity: "sha512-UDPUCNmuhWWC0oNMphHjgdRE0M8bVbUFXk9AyyJUuOtubmxhQBLz2sd2v6RWIAXSDh/7GwPbImLqAWI51ITTNQ==",
@@ -65,7 +70,7 @@ const runtimePackage = RUNTIME_PACKAGES[target];
 
 if (!runtimePackage) {
   throw new Error(
-    `Voice assets can be prepared only on macOS (arm64, x64), Windows (x64) or Linux (x64, arm64), not ${target}.`,
+    `Voice assets can be prepared only on macOS (arm64, x64), Windows (x64, arm64) or Linux (x64, arm64), not ${target}.`,
   );
 }
 

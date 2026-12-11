@@ -1,0 +1,79 @@
+name: Windows ARM64 (experimental)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up native Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          architecture: arm64
+      - name: Install native Bun and dependencies
+        shell: pwsh
+        run: |
+          npm install --global bun@1.4.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node -e "if(process.arch !== 'arm64') process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun -e "if(process.arch !== 'arm64') process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun install --frozen-lockfile
+      - name: Prepare verified native voice and compatible x64 helper runtimes
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bun run voice:prepare-runtime
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/install-remote-desktop-runtime.ts win32 x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run verify:remote-desktop-runtime --windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/install-cua-driver.ts win32 x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/install-codex-runtime.ts win32 x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/install-claude-runtime.ts win32 x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun scripts/install-grok-runtime.ts win32 x64
+      - name: Build unsigned native ARM64 installer
+        shell: pwsh
+        run: |
+          bun run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun x electron-builder --win nsis --arm64 --publish never --config.publish.owner=${{ github.repository_owner }}
+      - name: Verify ARM64 executable
+        shell: pwsh
+        run: |
+          $app = Get-ChildItem dist -Directory | Where-Object Name -eq 'win-arm64-unpacked'
+          if (!$app) { throw 'ARM64 unpacked directory missing' }
+          $exe = Join-Path $app.FullName 'OpenBot.exe'
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          $offset = [BitConverter]::ToInt32($bytes, 60)
+          if ([BitConverter]::ToUInt16($bytes, $offset + 4) -ne 0xaa64) { throw 'OpenBot.exe is not native ARM64' }
+          if (!(Test-Path (Join-Path $app.FullName 'resources/app.asar'))) { throw 'Application ASAR missing' }
+          Get-ChildItem dist -Filter '*arm64.exe' | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
+      - name: Upload installer
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: OpenBot-Windows-ARM64-unsigned
+          path: dist/*arm64.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify package and launch
+        shell: pwsh
+        run: bun run verify:package:win dist/win-arm64-unpacked

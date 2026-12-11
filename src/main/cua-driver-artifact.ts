@@ -57,6 +57,10 @@ function* candidatePaths(input: CuaDriverArtifactInput): Generator<string> {
 
   if (input.isPackaged) {
     yield join(input.resourcesPath, "cua-driver", input.platform, input.architecture, name);
+    // The pinned Windows driver is an out-of-process x64 executable; Windows ARM64 can run it under emulation.
+    if (input.platform === "win32" && input.architecture === "arm64") {
+      yield join(input.resourcesPath, "cua-driver", "win32", "x64", name);
+    }
     return;
   }
 
